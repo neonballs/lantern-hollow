@@ -1,0 +1,7 @@
+# build products dropped by `fz main.fz --gfx --opt 3`
+/main
+/main.c
+/fz_runtime.h
+/obj/*.tmp
+__pycache__/
+*.pyc
