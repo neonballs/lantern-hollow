@@ -200,6 +200,7 @@ overt main() : void {
 	exists Mesh m_pond = load_obj("obj/pond.obj", 255, 255, 255);
 	m_pond.box_uv(0.16);
 	exists int[] c_pond = m_pond.colors;
+	exists float[] uv_pond = m_pond.tri_uvs;
 
 	exists Mesh m_crate = load_obj("obj/crate.obj", 255, 255, 255);
 	m_crate.box_uv(0.9);
@@ -278,21 +279,26 @@ overt main() : void {
 	exists float[] vbuf = [];
 	for (exists int i = 0; i < 3600; i++) { vbuf.push(0.0); }
 	exists float t0 = to_float(gfx_now());
+	exists float last_frame = t0;
 	exists int frames = 0;
 	exists float fps = 0.0;
 	ren.set_light(0.38, 0.86, -0.34);
 	exists Entity3D ent = new Entity3D(0.0, 0.0, 0.0);
 
 	while (!should_quit()) {
+		exists float frame_now = to_float(gfx_now());
+		exists float dt = clamp((frame_now - last_frame) / 1000.0, 0.0, 0.05);
+		last_frame = frame_now;
+
 		exists int key = gfx_key();
 		if (key == 27) { break; }
 
 		yaw = yaw + to_float(gfx_mouse_dx()) * 0.0026;
 		pitch = pitch + to_float(gfx_mouse_dy()) * 0.0026;
-		if (key_held(1073741904)) { yaw = yaw - 0.045; }
-		if (key_held(1073741903)) { yaw = yaw + 0.045; }
-		if (key_held(1073741906)) { pitch = pitch - 0.03; }
-		if (key_held(1073741905)) { pitch = pitch + 0.03; }
+		if (key_held(1073741904)) { yaw = yaw - 2.7 * dt; }
+		if (key_held(1073741903)) { yaw = yaw + 2.7 * dt; }
+		if (key_held(1073741906)) { pitch = pitch - 1.8 * dt; }
+		if (key_held(1073741905)) { pitch = pitch + 1.8 * dt; }
 		if (pitch > 1.1) { pitch = 1.1; }
 		if (pitch < -0.9) { pitch = -0.9; }
 
@@ -302,14 +308,19 @@ overt main() : void {
 		exists float strafe = 0.0;
 		if (key_held(100)) { strafe = strafe + 1.0; }   // d
 		if (key_held(97)) { strafe = strafe - 1.0; }    // a
+		exists float input_len = sqrt(speed * speed + strafe * strafe);
+		if (input_len > 1.0) {
+			speed = speed / input_len;
+			strafe = strafe / input_len;
+		}
 		if (key_held(1073742049)) { speed = speed * 2.2; strafe = strafe * 2.2; }  // shift
 
 		exists float fx = sin(yaw);
 		exists float fz = cos(yaw);
 		exists float rx = cos(yaw);
 		exists float rz = -sin(yaw);
-		exists float vx = (fx * speed + rx * strafe) * 0.16;
-		exists float vz = (fz * speed + rz * strafe) * 0.16;
+		exists float vx = (fx * speed + rx * strafe) * 9.6 * dt;
+		exists float vz = (fz * speed + rz * strafe) * 9.6 * dt;
 		if (blocked(px + vx, pz, obs) == false) { px = px + vx; }
 		if (blocked(px, pz + vz, obs) == false) { pz = pz + vz; }
 		if (px > 40.0) { px = 40.0; }
@@ -317,10 +328,9 @@ overt main() : void {
 		if (pz > 40.0) { pz = 40.0; }
 		if (pz < -40.0) { pz = -40.0; }
 
-		exists float moving = abs(speed) + abs(strafe);
-		bob = bob + 0.09 * moving;
+		exists float moving = sqrt(speed * speed + strafe * strafe);
+		bob = bob + 5.4 * moving * dt;
 		exists float bob_y = sin(bob) * 0.045 * moving;
-		flow = flow + 0.0016;
 
 		cam.x = px;
 		cam.y = py + bob_y;
@@ -345,9 +355,11 @@ overt main() : void {
 		draw_fogged(ren, m_ground, vbuf, c_ground, e_ground, cam, t_grass, px, py, pz);
 		draw_fogged(ren, m_path, vbuf, c_path, e_path, cam, t_cobble, px, py, pz);
 
-		// water: scroll the u coordinates
+		// Water UVs wrap at one repeat so their values stay bounded.
+		flow = flow + 0.072 * dt;
+		if (flow >= 1.0) { flow = flow - 1.0; }
 		for (exists int i = 0; i < m_pond.tri_uvs.len; i = i + 2) {
-			m_pond.tri_uvs[i] = m_pond.tri_uvs[i] + 0.0012;
+			m_pond.tri_uvs[i] = uv_pond[i] + flow;
 		}
 		draw_fogged(ren, m_pond, vbuf, c_pond, e_pond, cam, t_water, px, py, pz);
 
@@ -401,12 +413,11 @@ overt main() : void {
 			draw_fogged(ren, m_glass, vbuf, c_glass, ent, cam, t_window, px, py, pz);
 		}
 
-		// ---- post runs on the internal buffer, then one upscaling blit
-		ren.post_fx(0.30, 1.05, 1.02, 0.38);
+		// Flush the completed internal framebuffer in one upscaling blit.
 		ren.fb_flush();
 
 		frames = frames + 1;
-		exists float tn = to_float(gfx_now());
+		exists float tn = frame_now;
 		if (tn - t0 > 1000.0) {
 			fps = to_float(frames) * 1000.0 / (tn - t0);
 			frames = 0;
@@ -418,5 +429,28 @@ overt main() : void {
 		draw_text(16, 42, "WASD MOVE   MOUSE LOOK   SHIFT RUN   ESC QUIT", 1, 232, 226, 208);
 		gfx_present();
 	}
+
+	// Release all owned scene data before shutting down the graphics backend.
+	free(uv_pond);
+	free(c_ground); free(c_path); free(c_wall); free(c_roof); free(c_gable);
+	free(c_chimney); free(c_door); free(c_win); free(c_well); free(c_wellw);
+	free(c_trunk); free(c_canopy); free(c_fence); free(c_post); free(c_glass);
+	free(c_pond); free(c_crate); free(c_barrel); free(c_rock); free(c_hills);
+	free(c_sign);
+	free(m_ground); free(m_path); free(m_wall); free(m_roof); free(m_gable);
+	free(m_chimney); free(m_door); free(m_win); free(m_well); free(m_wellw);
+	free(m_trunk); free(m_canopy); free(m_fence); free(m_post); free(m_glass);
+	free(m_pond); free(m_crate); free(m_barrel); free(m_rock); free(m_hills);
+	free(m_sign);
+	free(t_grass); free(t_cobble); free(t_brick); free(t_roof); free(t_wood);
+	free(t_stone); free(t_bark); free(t_leaf); free(t_water); free(t_plaster);
+	free(t_window); free(t_sky);
+	free(e_ground); free(e_path); free(e_hills); free(e_house); free(e_well);
+	free(e_pond); free(e_fence); free(e_sign); free(e_crate); free(e_crate2);
+	free(e_barrel); free(e_barrel2); free(ent);
+	free(tree_pos); free(lamp_pos); free(lamp_z); free(rock_pos); free(obs);
+	free(vbuf);
+	free(cam);
+	free(ren);
 	gfx_end();
 }

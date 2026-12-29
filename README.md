@@ -14,7 +14,7 @@ Controls: **WASD** move, **mouse / arrow keys** look, **shift** run, **Esc** qui
 
 | file | what it is |
 |---|---|
-| `main.fz` | the game: scene, camera, fog, sky, post-processing |
+| `main.fz` | the game: scene, camera, fog, sky, and controls |
 | `gen_assets.py` | writes `tex/*.ppm` - procedural textures (fbm + voronoi) |
 | `gen_meshes.py` | writes `obj/*.obj` - low-poly meshes, outward CCW winding |
 | `tex/` | grass, cobble, brick, roof, wood, stone, bark, leaf, water, plaster, window, cloth, sky |
@@ -39,7 +39,8 @@ generator; `main.fz` only reads the files.
   ray's elevation, so clouds stay at a fixed height while you look around.
 * **Sun** — `ren.set_light()` is view-space, so the world sun direction is
   rotated into view space each frame (otherwise the light follows the camera).
-* **Post** — capture, bloom (threshold 232), vignette, contrast, saturate.
+* **Frame output** — one final framebuffer flush scales the software-rendered
+  scene to the window. Post-processing is not used by the current engine API.
 
 ## Knobs
 
