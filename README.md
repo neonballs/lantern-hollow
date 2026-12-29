@@ -39,13 +39,21 @@ generator; `main.fz` only reads the files.
   ray's elevation, so clouds stay at a fixed height while you look around.
 * **Sun** — `ren.set_light()` is view-space, so the world sun direction is
   rotated into view space each frame (otherwise the light follows the camera).
+* **Post** — `ren.post_fx(vig, contrast, sat, bloom)` runs quarter-res bloom,
+  vignette, contrast and saturation on the internal framebuffer before the
+  blit (`gfx_post_fb` in the runtime). Posting on the internal buffer instead
+  of the window backbuffer costs 1/4 the work and skips the per-frame
+  GPU->CPU readback the `gfx_post_*` chain needs.
 * **Frame output** — one final framebuffer flush scales the software-rendered
-  scene to the window. Post-processing is not used by the current engine API.
+  scene to the window: 960x540 internal into a 1920x1080 window, so the
+  upscale is a clean 2x.
 
 ## Knobs
 
-* Resolution: `W`/`H` at the top of `main()`. 960x600 runs ~42 fps; 640x400 is
-  roughly twice that.
+* Resolution: `WW`/`WH` are the window, `W`/`H` the internal render size, all at
+  the top of `main()`. 960x540 into a 1920x1080 window runs ~39 fps measured
+  with `SDL_VIDEODRIVER=offscreen` (pure software present, so pessimistic);
+  drop `W`/`H` to 640x360 for roughly twice that.
 * Fog: `near`/`far` in `fog_mesh` (18 / 96), colour passed by `draw_fogged`.
 * Sun: the `ren.set_light(...)` vector and the three `0.38, 0.86, -0.34`
   literals in the loop.
